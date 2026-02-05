@@ -1,7 +1,7 @@
 #!/bin/bash
 #export VLLM_ATTENTION_BACKEND=XFORMERS
 unset VLLM_ATTENTION_BACKEND
-export VLLM_USE_V1=1
+export VLLM_USE_V1=0
 
 # ------------------------------------------------------------
 
@@ -12,7 +12,7 @@ TASK="AIME-TTT"
 BACKBONE="Qwen2.5-Math-1.5B"
 ADVANTAGE="grpo"
 
-K=3
+K=1
 MAX_PROMPT_LENGTH=512
 MAX_RESPONSE_LENGTH=$((1024 * $K))
 if [ "$K" -gt 8 ]; then
@@ -22,14 +22,14 @@ else
 fi
 
 EPISODE=80
-DATA_TRAIN_BATCH_SIZE=8
-N_VOTES_PER_PROMPT=64
-N_SAMPLES_PER_PROMPT=32
+DATA_TRAIN_BATCH_SIZE=1
+N_VOTES_PER_PROMPT=16
+N_SAMPLES_PER_PROMPT=8
 MINI_BATCH_SIZE=1
-MICRO_BATCH_SIZE=2
+MICRO_BATCH_SIZE=1
 
-DATA_LOCAL_DIR="path/to/TTRL/verl/data"
-BACKBONE_PATH="path/to/${BACKBONE}"
+DATA_LOCAL_DIR="/workspace/allen/TTRL/verl/data"
+BACKBONE_PATH="Qwen/${BACKBONE}"
 
 MODEL="${TASK}-${BACKBONE}"
 EXPERIMENT="TTRL-Len@${K}k"
@@ -57,8 +57,8 @@ python -m verl.trainer.main_ppo \
   actor_rollout_ref.actor.optim.lr=5e-7 \
   actor_rollout_ref.actor.optim.lr_warmup_steps_ratio=0.03 \
   actor_rollout_ref.actor.optim.warmup_style='cosine' \
-  actor_rollout_ref.actor.fsdp_config.param_offload=False \
-  actor_rollout_ref.actor.fsdp_config.optimizer_offload=False \
+  actor_rollout_ref.actor.fsdp_config.param_offload=True \
+  actor_rollout_ref.actor.fsdp_config.optimizer_offload=True \
   actor_rollout_ref.actor.ppo_max_token_len_per_gpu=$((MAX_PROMPT_LENGTH + MAX_RESPONSE_LENGTH)) \
   actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=$MICRO_BATCH_SIZE \
   actor_rollout_ref.ref.fsdp_config.param_offload=True \
@@ -68,7 +68,7 @@ python -m verl.trainer.main_ppo \
   actor_rollout_ref.rollout.free_cache_engine=False \
   actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=$MICRO_BATCH_SIZE \
   actor_rollout_ref.rollout.tensor_model_parallel_size=1 \
-  actor_rollout_ref.rollout.gpu_memory_utilization=0.8 \
+  actor_rollout_ref.rollout.gpu_memory_utilization=0.3 \
   actor_rollout_ref.rollout.n=$N_SAMPLES_PER_PROMPT \
   actor_rollout_ref.rollout.val_kwargs.do_sample=True \
   actor_rollout_ref.rollout.val_kwargs.n=$N \
@@ -81,8 +81,8 @@ python -m verl.trainer.main_ppo \
   critic.model.path=$BACKBONE_PATH \
   critic.model.enable_gradient_checkpointing=True \
   critic.ppo_micro_batch_size_per_gpu=$MICRO_BATCH_SIZE \
-  critic.model.fsdp_config.param_offload=False \
-  critic.model.fsdp_config.optimizer_offload=False \
+  critic.model.fsdp_config.param_offload=True \
+  critic.model.fsdp_config.optimizer_offload=True \
   algorithm.kl_ctrl.kl_coef=0.00 \
   algorithm.adv_estimator=$ADVANTAGE \
   custom_reward_function.path="./verl/utils/reward_score/ttrl_math/__init__.py" \
@@ -90,10 +90,10 @@ python -m verl.trainer.main_ppo \
   ttrl.enable=True \
   ttrl.n_votes_per_prompt=$N_VOTES_PER_PROMPT \
   ttrl.n_samples_per_prompt=$N_SAMPLES_PER_PROMPT \
-  trainer.logger=['console','wandb'] \
+  trainer.logger=['console'] \
   trainer.project_name=$WANDB_PROJECT \
   trainer.experiment_name=$LOG_NAME \
-  trainer.n_gpus_per_node=8 \
+  trainer.n_gpus_per_node=1 \
   trainer.nnodes=1 \
   trainer.save_freq=2000000 \
   trainer.test_freq=2 \
